@@ -175,6 +175,7 @@ const MS_PER_MINUTE_PER_WORD = 60000 / 5;
 
 export function dailyHistory(metrics: Metrics, minAttempts = 50): DayPoint[] {
   return Object.entries(metrics.days)
+    .filter(([key]) => Number.isFinite(Number(key)))
     .map(([key, record]) => {
       const day = Number(key);
       const meanMs = record.samples > 0 ? record.sumMs / record.samples : 0;
@@ -188,7 +189,7 @@ export function dailyHistory(metrics: Metrics, minAttempts = 50): DayPoint[] {
         wpm: meanMs > 0 ? MS_PER_MINUTE_PER_WORD / meanMs : 0,
       };
     })
-    .filter((point) => Number.isFinite(point.day) && point.attempts >= minAttempts)
+    .filter((point) => point.attempts >= minAttempts)
     .sort((a, b) => a.day - b.day);
 }
 

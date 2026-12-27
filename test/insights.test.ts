@@ -179,6 +179,12 @@ describe('dailyHistory', () => {
     type(metrics, { expected: 'a', times: 5, at: 3 * DAY });
     expect(dailyHistory(metrics)).toEqual([]);
   });
+
+  test('skips a day whose key is not a number', () => {
+    const metrics = createMetrics();
+    metrics.days.today = { samples: 90, sumMs: 9000, attempts: 90, errors: 0 };
+    expect(dailyHistory(metrics)).toEqual([]);
+  });
 });
 
 describe('summarizeAccuracy', () => {
