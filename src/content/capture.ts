@@ -12,7 +12,13 @@ import { type Metrics, createMetrics, recordConfusion, recordKeystroke } from '.
 import { RunTracker } from '../core/run';
 import { isSingleGrapheme, normalize } from '../core/text';
 import type { NgramSample, Settings } from './deps';
-import { activeWord, countWrongLetters, expectedChar, isTypingInput } from './monkeytype';
+import {
+  activeWord,
+  countWrongLetters,
+  cursorIndex,
+  expectedChar,
+  isTypingInput,
+} from './monkeytype';
 
 /** How stale a pending keydown may be before we stop trusting the pairing. */
 const KEYDOWN_FRESHNESS_MS = 150;
@@ -90,7 +96,9 @@ interface PendingError {
   typed: string;
   /** Event timestamp of the wrong keystroke. */
   at: number;
-  /** True once a deletion has taken the cursor back to the mistake. */
+  /** Position of the mistake within the word. */
+  index: number;
+  /** True once something has been deleted since the mistake. */
   rewound: boolean;
 }
 
@@ -141,8 +149,13 @@ export class Capture {
 
   /** Closes the current run, e.g. on blur or when capture is paused. */
   breakRun(): void {
-    this.emit(this.tracker.flush('blur'));
+    this.interrupt();
     this.resolvePending(null);
+  }
+
+  /** Drops the timing in progress, leaving an unfixed mistake still open. */
+  private interrupt(): void {
+    this.emit(this.tracker.flush('blur'));
     this.pendingKeyAt = -1;
     this.deadKeyAt = -1;
     this.previousAt = -1;
@@ -166,7 +179,8 @@ export class Capture {
     if (!this.settings.capture || !isTypingInput(event.target)) return;
     if (event.repeat) {
       // Held keys are not typing; the intervals they produce are meaningless.
-      this.breakRun();
+      // A held backspace may be on its way to fix a mistake, so that stays open.
+      this.interrupt();
       return;
     }
     if (this.isDeadKey(event.key)) {
@@ -186,15 +200,12 @@ export class Capture {
     const type = event.inputType;
 
     if (type === 'deleteContentBackward' || type === 'deleteContentForward') {
-      // A correction is not a keystroke against a target, but it does break the
-      // timing chain, so the next character is not measured against this one.
-      this.previousAt = -1;
-      if (this.pendingError) this.pendingError.rewound = true;
-      this.watchWord(activeWord());
+      this.rewind();
       this.emit(this.tracker.feed({ kind: 'delete', count: 1, t: event.timeStamp }));
       return;
     }
     if (WIDE_DELETE.has(type)) {
+      this.rewind();
       this.emit(this.tracker.feed({ kind: 'delete', count: DELETE_ALL, t: event.timeStamp }));
       return;
     }
@@ -253,9 +264,12 @@ export class Capture {
     // describes this keypress rather than the one before it.
     const expected = this.settings.trackAccuracy ? expectedChar(word) : null;
     const wrong = expected !== null && expected !== text;
+    // Mistakes caught by comparison are dealt with below. Keep the markup count
+    // level with them, or the fallback would take an old one for a new one.
+    if (expected !== null) this.wrongLetters = countWrongLetters(word);
 
     this.sink.onKeystroke();
-    if (this.settings.trackAccuracy) this.record(expected, text, wrong, t);
+    if (this.settings.trackAccuracy) this.record(expected, text, wrong, t, cursorIndex(word));
 
     if (wrong && this.settings.detectErrors) {
       // Everything before this keystroke was right, so commit it and start over
@@ -274,7 +288,7 @@ export class Capture {
     if (dead) {
       // Two presses made this character, so the run gets two keystrokes: the
       // accent, then the letter. `´o` is a real transition and now it is timed.
-      this.emit(this.tracker.feed({ kind: 'char', char: dead.accent, t: dead.at }));
+      this.emit(this.tracker.feed({ kind: 'char', char: dead.accent, t: dead.at, lead: true }));
       this.emit(this.tracker.feed({ kind: 'char', char: dead.base, t }));
       return;
     }
@@ -311,8 +325,27 @@ export class Capture {
     return parts ? { accent: parts[0], base: parts[1], at: deadAt } : null;
   }
 
-  /** Folds one keystroke into the accuracy counters. */
-  private record(expected: string | null, typed: string, wrong: boolean, t: number): void {
+  /**
+   * Notes that something was deleted.
+   *
+   * A correction is not a keystroke against a target, but it does break the
+   * chain: the next character is neither timed nor paired against the last one.
+   */
+  private rewind(): void {
+    this.previousAt = -1;
+    this.previousExpected = null;
+    if (this.pendingError) this.pendingError.rewound = true;
+    this.watchWord(activeWord());
+  }
+
+  /** Folds one keystroke, typed `index` letters into the word, into the counters. */
+  private record(
+    expected: string | null,
+    typed: string,
+    wrong: boolean,
+    t: number,
+    index: number,
+  ): void {
     this.touchSession();
 
     const gap = this.previousAt >= 0 ? t - this.previousAt : -1;
@@ -335,7 +368,7 @@ export class Capture {
     if (wrong && expected !== null) {
       // A second mistake before the first was fixed: the first one stands.
       this.resolvePending(null);
-      this.pendingError = { expected, typed, at: t, rewound: false };
+      this.pendingError = { expected, typed, at: t, index, rewound: false };
       return;
     }
 
@@ -343,7 +376,7 @@ export class Capture {
     // mistake. Typing on past an error and happening to meet the same letter
     // later in the word is not a fix, and must not be timed as one.
     const pending = this.pendingError;
-    if (pending?.rewound && expected === pending.expected && expected === typed) {
+    if (pending?.rewound && index === pending.index && expected === typed) {
       this.resolvePending(t);
     }
   }

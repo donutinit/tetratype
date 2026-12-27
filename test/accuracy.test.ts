@@ -87,6 +87,37 @@ class Typist {
     return this;
   }
 
+  /** `Ctrl`+`Backspace`: the whole word goes away at once. */
+  wipe(gap = 300): this {
+    this.clock += gap;
+    this.capture.handleBeforeInput({
+      target: this.input,
+      timeStamp: this.clock,
+      isComposing: false,
+      inputType: 'deleteWordBackward',
+      data: null,
+    });
+    this.index = 0;
+    for (const letter of this.letters) letter.className = '';
+    return this;
+  }
+
+  /** `Backspace` held down: a press, then the repeats the system generates. */
+  holdBackspace(repeats: number): this {
+    this.backspace();
+    for (let i = 0; i < repeats; i++) {
+      this.capture.handleKeyDown({
+        target: this.input,
+        timeStamp: this.clock + 30,
+        isComposing: false,
+        repeat: true,
+        key: 'Backspace',
+      });
+      this.backspace(30);
+    }
+    return this;
+  }
+
   end(): Metrics {
     this.capture.breakRun();
     return this.capture.drainMetrics();
@@ -137,6 +168,39 @@ describe('accuracy capture', () => {
     // 400 ms noticing plus 250 ms retyping.
     expect(confusion?.recoveryMs).toBe(650);
     expect(metrics.totals.corrected).toBe(1);
+  });
+
+  test('a mistake fixed by deleting the whole word counts as corrected', () => {
+    const metrics = new Typist('casa')
+      .key('c')
+      .key('z')
+      .wipe(300)
+      .key('c', 200)
+      .key('a', 100)
+      .end();
+    expect(metrics.confusions['a>z']).toMatchObject({ recoveryCount: 1, uncorrected: 0 });
+    expect(metrics.confusions['a>z']?.recoveryMs).toBe(600);
+    // The pause spent deleting is not an interval between two keys.
+    expect(Object.values(metrics.speed).reduce((sum, b) => sum + b.attempts, 0)).toBe(2);
+  });
+
+  test('a mistake fixed by holding backspace counts as corrected', () => {
+    const metrics = new Typist('casa').key('c').key('z').holdBackspace(1).key('c').key('a').end();
+    expect(metrics.confusions['a>z']).toMatchObject({ recoveryCount: 1, uncorrected: 0 });
+  });
+
+  test('a backspace that stops short of the mistake does not fix it', () => {
+    // `z` for the first `a`, then one letter deleted and retyped further on. The
+    // `a` that follows is another position: the mistake is still in the word.
+    const metrics = new Typist('casas').key('c').key('z').key('s').backspace().key('s').key('a');
+    expect(metrics.end().confusions['a>z']).toMatchObject({ uncorrected: 1, recoveryCount: 0 });
+  });
+
+  test('a correction does not invent a double letter', () => {
+    const metrics = new Typist('hola').key('h').key('x').backspace().key('o').key('l').end();
+    expect(metrics.transitions['o>o']).toBeUndefined();
+    expect(metrics.transitions['h>o']).toEqual({ attempts: 1, errors: 1 });
+    expect(metrics.transitions['o>l']).toEqual({ attempts: 1, errors: 0 });
   });
 
   test('counts a mistake typed straight past as uncorrected', () => {
@@ -195,6 +259,14 @@ describe('accuracy and the timing data', () => {
     const grams = typist.samples.map((s) => s.gram).sort();
     expect(grams).toEqual(['ca']);
     expect(grams.some((g) => g.includes('z'))).toBe(false);
+  });
+
+  test('a mistake left behind does not cost the end of the word', () => {
+    // The space has no expected character, so error detection falls back to the
+    // site's markup, where the old `x` is still flagged.
+    const typist = new Typist('mundo').key('m').key('x').key('n').key('d').key('o').key(' ');
+    typist.end();
+    expect(typist.samples.map((s) => s.gram).sort()).toEqual(['do', 'nd', 'ndo']);
   });
 
   test('a clean word still yields every n-gram', () => {

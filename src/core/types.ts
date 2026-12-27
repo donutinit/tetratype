@@ -18,6 +18,8 @@ export interface Keystroke {
   char: string;
   /** Monotonic timestamp in milliseconds (`event.timeStamp`). */
   t: number;
+  /** True for an accent press, which shares its character with the next one. */
+  lead?: boolean;
 }
 
 /** Why a run of consecutive keystrokes was closed. */

@@ -4,7 +4,7 @@ import type { BreakReason, Keystroke, NgramSample } from './types';
 
 /** Input events the run tracker understands. */
 export type RunEvent =
-  | { kind: 'char'; char: string; t: number }
+  | { kind: 'char'; char: string; t: number; lead?: boolean }
   | { kind: 'delete'; count?: number; t: number }
   | { kind: 'break'; reason: BreakReason; t: number };
 
@@ -72,7 +72,7 @@ export class RunTracker {
   feed(event: RunEvent): RunResult {
     switch (event.kind) {
       case 'char':
-        return this.onChar(event.char, event.t);
+        return this.onChar(event.char, event.t, event.lead);
       case 'delete':
         return this.onDelete(event.count ?? 1);
       case 'break':
@@ -99,7 +99,7 @@ export class RunTracker {
     this.carry = 0;
   }
 
-  private onChar(rawChar: string, t: number): RunResult {
+  private onChar(rawChar: string, t: number, lead = false): RunResult {
     const char = normalize(rawChar);
 
     if (!this.options.includeSpaces && isWhitespace(char)) {
@@ -111,7 +111,7 @@ export class RunTracker {
       const delta = t - last.t;
       if (delta < 0 || delta > this.options.breakOnPauseMs) {
         const closed = this.flush('pause');
-        if (!isCombiningMark(char)) this.buffer.push({ char, t });
+        if (!isCombiningMark(char)) this.buffer.push({ char, t, lead });
         return closed;
       }
     }
@@ -125,7 +125,7 @@ export class RunTracker {
       return EMPTY;
     }
 
-    this.buffer.push({ char, t });
+    this.buffer.push({ char, t, lead });
 
     if (this.buffer.length >= this.options.maxRunLength) {
       return this.trim();
@@ -134,8 +134,10 @@ export class RunTracker {
   }
 
   private onDelete(count: number): RunResult {
-    if (count > 0) {
-      this.buffer.length = Math.max(0, this.buffer.length - count);
+    for (let i = 0; i < count && this.buffer.length > 0; i++) {
+      this.buffer.pop();
+      // An accented letter took two presses, and erasing it erases both.
+      while (this.buffer[this.buffer.length - 1]?.lead) this.buffer.pop();
     }
     return this.flush('backspace');
   }

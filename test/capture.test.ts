@@ -278,6 +278,22 @@ describe('Capture', () => {
     expect(grams()).toEqual([]);
   });
 
+  test('a backspace over an accented letter drops both of its presses', () => {
+    const capture = makeCapture();
+    press(capture, 's', 1000);
+    press(capture, 't', 1100);
+    pressDead(capture, 1200);
+    press(capture, 'ó', 1300);
+    capture.handleBeforeInput({
+      target: input,
+      timeStamp: 1500,
+      isComposing: false,
+      inputType: 'deleteContentBackward',
+      data: null,
+    });
+    expect(grams()).toEqual(['st']);
+  });
+
   test('an accent left over from an unrelated press is not reused', () => {
     const capture = makeCapture();
     pressDead(capture, 1000);

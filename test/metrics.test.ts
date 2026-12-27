@@ -197,6 +197,12 @@ describe('isEmpty', () => {
     expect(isEmpty(createMetrics())).toBe(true);
   });
 
+  test('is false when a mistake settles after its keystroke was handed over', () => {
+    const metrics = createMetrics();
+    recordConfusion(metrics, 'a', 's', { recoveryMs: null, uncorrected: true });
+    expect(isEmpty(metrics)).toBe(false);
+  });
+
   test('is false once a keystroke lands', () => {
     const metrics = createMetrics();
     recordKeystroke(metrics, stroke());

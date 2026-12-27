@@ -272,7 +272,13 @@ export function mergeMetrics(base: Metrics, delta: Metrics): void {
   pruneMetrics(base);
 }
 
-/** True when nothing has been recorded, so the UI can stay quiet. */
+/**
+ * True when nothing has been recorded.
+ *
+ * A mistake is settled after its keystroke, possibly in a later batch, so one
+ * with no attempts of its own can still have something to say.
+ */
 export function isEmpty(metrics: Metrics): boolean {
-  return metrics.totals.attempts === 0;
+  const { attempts, corrected, uncorrected } = metrics.totals;
+  return attempts === 0 && corrected === 0 && uncorrected === 0;
 }

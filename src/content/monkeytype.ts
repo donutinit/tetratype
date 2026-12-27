@@ -65,13 +65,22 @@ export function activeWord(): Element | null {
  * covers tabs, newlines and any funbox that renders icons instead of text.
  */
 export function expectedChar(word: Element | null): string | null {
-  if (!word) return null;
-  for (const letter of word.querySelectorAll('letter')) {
-    if (letter.matches(CONSUMED_LETTER)) continue;
-    const text = normalize(letter.textContent ?? '');
-    return isSingleGrapheme(text) ? text : null;
-  }
-  return null;
+  const letter = word?.querySelectorAll('letter')[cursorIndex(word)];
+  if (!letter) return null;
+  const text = normalize(letter.textContent ?? '');
+  return isSingleGrapheme(text) ? text : null;
+}
+
+/**
+ * How many letters into the word the cursor is, or -1 once it is past the end.
+ *
+ * Tells two positions apart when the same letter is owed at both.
+ */
+export function cursorIndex(word: Element | null): number {
+  if (!word) return -1;
+  return [...word.querySelectorAll('letter')].findIndex(
+    (letter) => !letter.matches(CONSUMED_LETTER),
+  );
 }
 
 /**

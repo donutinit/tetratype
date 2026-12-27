@@ -65,6 +65,14 @@ describe('RunTracker', () => {
     expect(gramsOf(result.samples)).toEqual(['ar', 'pa', 'par']);
   });
 
+  test('deleting an accented letter takes its accent press with it', () => {
+    type(tracker, 'st');
+    tracker.feed({ kind: 'char', char: '´', t: 1200, lead: true });
+    tracker.feed({ kind: 'char', char: 'o', t: 1300 });
+    const result = tracker.feed({ kind: 'delete', t: 1400 });
+    expect(gramsOf(result.samples)).toEqual(['st']);
+  });
+
   test('deleting everything typed yields no n-grams', () => {
     type(tracker, 'pa');
     expect(tracker.feed({ kind: 'delete', count: 2, t: 1200 }).samples).toEqual([]);
