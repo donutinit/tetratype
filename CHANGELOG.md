@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] — 2026-12-27
 
 ### Changed
 
@@ -39,6 +39,8 @@ All notable changes to this project are documented here. The format follows
 - Deleting an accented letter drops its accent press too.
 - Changing the sample window keeps the newest durations instead of an arbitrary mix.
 - An imported profile with a malformed day no longer breaks the dashboard.
+
+[0.3.0]: https://github.com/donutinit/tetratype/releases/tag/v0.3.0
 
 ## [0.2.1] — 2026-09-06
 
