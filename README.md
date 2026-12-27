@@ -568,7 +568,7 @@ buffers and is far larger with nothing extra a model can use.
 ```bash
 npm ci
 npm run dev        # rebuild dist/ on change
-npm test           # 287 tests (vitest)
+npm test           # 304 tests (vitest)
 npm run typecheck  # tsc --noEmit
 npm run lint       # biome
 npm run format     # biome --write

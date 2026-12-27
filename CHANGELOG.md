@@ -25,6 +25,20 @@ All notable changes to this project are documented here. The format follows
 
 - A dead key routed through composition no longer loses the character when more than 150 ms
   separates the accent from the letter: the press that produces it is now the one timed.
+- The dashboard no longer rewrites the whole profile over and over while it is open. Every
+  save triggered a refresh, and every refresh triggered a save.
+- Updating from 0.1 no longer stops capture and leaves the popup blank: a profile saved by an
+  older version gets its missing fields when it is loaded, not only when it is imported.
+- Typing data that arrives while the background page is waking up is no longer dropped, and
+  one failed save no longer blocks every save after it.
+- A mistake fixed with `Ctrl`+`Backspace`, or by holding `Backspace`, counts as corrected
+  instead of left standing. One that a deletion never reached no longer counts as corrected.
+- A mistake settled after its keystroke had already been saved is no longer forgotten.
+- Retyping a letter after a correction no longer counts as a double letter in the miss rate.
+- Leaving a mistake behind no longer discards the last good letter of the word.
+- Deleting an accented letter drops its accent press too.
+- Changing the sample window keeps the newest durations instead of an arbitrary mix.
+- An imported profile with a malformed day no longer breaks the dashboard.
 
 ## [0.2.1] — 2026-09-06
 
