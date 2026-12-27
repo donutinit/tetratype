@@ -18,7 +18,7 @@ import {
 } from '../core/insights';
 import { LAYOUT_IDS, getLayout } from '../core/layout';
 import { buildReport } from '../core/report';
-import { type ImportMode, buildExport, toCsv } from '../core/serialize';
+import { type ImportMode, buildExport, parseStore, toCsv } from '../core/serialize';
 import { DEFAULT_SETTINGS, type Settings, normalizeSettings } from '../core/settings';
 import {
   type NgramStats,
@@ -95,11 +95,11 @@ async function requestSnapshot(): Promise<Snapshot | null> {
 /** Reads the profile straight out of storage, if the background is asleep. */
 async function loadFromStorage(): Promise<void> {
   const [rawStore, rawSettings, rawMeta] = await Promise.all([
-    readKey<ProfileStore | null>(STORAGE_KEYS.store, null),
+    readKey<unknown>(STORAGE_KEYS.store, null),
     readKey<unknown>(STORAGE_KEYS.settings, null),
     readKey<RuntimeMeta>(STORAGE_KEYS.meta, DEFAULT_META),
   ]);
-  store = rawStore ?? createStore();
+  store = rawStore ? parseStore(rawStore) : createStore();
   settings = rawSettings ? normalizeSettings(rawSettings) : { ...DEFAULT_SETTINGS };
   meta = { ...DEFAULT_META, ...rawMeta };
 }

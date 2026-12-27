@@ -1,10 +1,10 @@
 /** Toolbar popup: capture state, a glance at the numbers, and a way in. */
 
 import { summarizeAccuracy } from '../core/insights';
+import { parseStore } from '../core/serialize';
 import { DEFAULT_SETTINGS, type Settings, normalizeSettings } from '../core/settings';
 import { computeAllStats, computeBaseline, summarize } from '../core/stats';
 import { createStore } from '../core/store';
-import type { ProfileStore } from '../core/types';
 import { ago, int } from '../dashboard/format';
 import { DEFAULT_META, type Message, type RuntimeMeta, STORAGE_KEYS } from '../shared/messages';
 import { readKey, runtime } from '../shared/webext';
@@ -31,12 +31,12 @@ function renderStats(rows: [string, string, boolean?][]): void {
 
 async function refresh(): Promise<void> {
   const [rawStore, rawSettings, meta] = await Promise.all([
-    readKey<ProfileStore | null>(STORAGE_KEYS.store, null),
+    readKey<unknown>(STORAGE_KEYS.store, null),
     readKey<unknown>(STORAGE_KEYS.settings, null),
     readKey<RuntimeMeta>(STORAGE_KEYS.meta, DEFAULT_META),
   ]);
 
-  const store = rawStore ?? createStore();
+  const store = rawStore ? parseStore(rawStore) : createStore();
   settings = rawSettings ? normalizeSettings(rawSettings) : { ...DEFAULT_SETTINGS };
 
   const opts = { minSamples: settings.minSamples, layout: settings.layout };

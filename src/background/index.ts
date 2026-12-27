@@ -6,10 +6,9 @@
  * each other with interleaved read-modify-write cycles.
  */
 
-import { applyImport, parseExport } from '../core/serialize';
+import { applyImport, parseExport, parseStore } from '../core/serialize';
 import { DEFAULT_SETTINGS, type Settings, normalizeSettings } from '../core/settings';
 import { type StoreOptions, applyBatch, createStore } from '../core/store';
-import type { ProfileStore } from '../core/types';
 import {
   DEFAULT_META,
   type Message,
@@ -24,6 +23,10 @@ import { extensionVersion, readKey, writeKey } from '../shared/webext';
 const PERSIST_DEBOUNCE_MS = 2000;
 
 let state: Snapshot | null = null;
+/** The first read of storage, shared by every message that arrives meanwhile. */
+let loading: Promise<Snapshot> | null = null;
+/** True while `state` holds something that storage does not. */
+let dirty = false;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 /** Serialises persistence so two flushes never overlap. */
 let persistChain: Promise<void> = Promise.resolve();
@@ -32,28 +35,49 @@ function storeOptions(settings: Settings): StoreOptions {
   return { recentWindow: settings.recentWindow, maxGrams: settings.maxGrams };
 }
 
-async function load(): Promise<Snapshot> {
-  if (state) return state;
-  const [store, rawSettings, meta] = await Promise.all([
-    readKey<ProfileStore | null>(STORAGE_KEYS.store, null),
+function load(): Promise<Snapshot> {
+  loading ??= readState();
+  return loading;
+}
+
+async function readState(): Promise<Snapshot> {
+  const [rawStore, rawSettings, meta] = await Promise.all([
+    readKey<unknown>(STORAGE_KEYS.store, null),
     readKey<unknown>(STORAGE_KEYS.settings, null),
     readKey<RuntimeMeta>(STORAGE_KEYS.meta, DEFAULT_META),
   ]);
   state = {
-    store: store ?? createStore(),
+    // Parsed rather than trusted: a profile saved by an older version lacks the
+    // fields added since, and gets their zero values here.
+    store: rawStore ? parseStore(rawStore) : createStore(),
     settings: rawSettings ? normalizeSettings(rawSettings) : { ...DEFAULT_SETTINGS },
     meta: { ...DEFAULT_META, ...meta, version: extensionVersion() },
   };
   return state;
 }
 
+/**
+ * Writes the profile, if there is anything new in it.
+ *
+ * Firefox fires `storage.onChanged` for every write, changed or not, and the
+ * dashboard answers each one by asking for a snapshot, which lands back here.
+ * Skipping the redundant write is what keeps that from going round forever.
+ */
 function persistNow(): Promise<void> {
-  persistChain = persistChain.then(async () => {
-    if (!state) return;
-    await writeKey(STORAGE_KEYS.store, state.store);
-    await writeKey(STORAGE_KEYS.meta, state.meta);
+  const write = persistChain.then(async () => {
+    if (!state || !dirty) return;
+    dirty = false;
+    try {
+      await writeKey(STORAGE_KEYS.store, state.store);
+      await writeKey(STORAGE_KEYS.meta, state.meta);
+    } catch (error) {
+      dirty = true;
+      throw error;
+    }
   });
-  return persistChain;
+  // The caller hears about a failure; the next write must still get its turn.
+  persistChain = write.catch(() => {});
+  return write;
 }
 
 function schedulePersist(): void {
@@ -92,6 +116,7 @@ async function handle(message: Message): Promise<Response> {
       if (batch.timerResolutionMs > 0) {
         snapshot.meta.timerResolutionMs = batch.timerResolutionMs;
       }
+      dirty = true;
       schedulePersist();
       return { ok: true, type: 'ingest' };
     }
@@ -114,6 +139,7 @@ async function handle(message: Message): Promise<Response> {
     case 'reset': {
       snapshot.store = createStore();
       snapshot.meta = { ...DEFAULT_META, version: extensionVersion() };
+      dirty = true;
       await flushPending();
       return { ok: true, type: 'reset' };
     }
@@ -126,6 +152,7 @@ async function handle(message: Message): Promise<Response> {
         message.mode,
         storeOptions(snapshot.settings),
       );
+      dirty = true;
       if (parsed.settings) {
         snapshot.settings = parsed.settings;
         await writeKey(STORAGE_KEYS.settings, snapshot.settings);
