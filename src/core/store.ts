@@ -82,9 +82,11 @@ function pushRecent(record: NgramRecord, value: number, window: number): void {
     record.cursor = 0;
     return;
   }
-  if (record.recent.length > window) {
-    // The window shrank in settings: keep the newest values.
-    record.recent = record.recent.slice(-window);
+  const { length } = record.recent;
+  if (length > window || (length < window && record.cursor < length)) {
+    // The window changed in settings. The buffer may have wrapped under the old
+    // one, so put it back in order before keeping the newest values.
+    record.recent = readRecent(record).slice(-window);
     record.cursor = 0;
   }
   if (record.recent.length < window) {

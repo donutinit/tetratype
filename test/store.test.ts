@@ -84,6 +84,19 @@ describe('ring buffer', () => {
     expect(record.recent).toContain(5);
   });
 
+  test('shrinking a buffer that has wrapped drops the oldest values', () => {
+    const store = seed('pa', [1, 2, 3, 4, 5]);
+    applySample(store, sample('pa', 6), { ...OPTS, recentWindow: 3 }, 1);
+    expect(readRecent(store.grams['2:pa']!)).toEqual([4, 5, 6]);
+  });
+
+  test('growing a buffer that has wrapped keeps it in order', () => {
+    const store = seed('pa', [1, 2, 3, 4, 5]);
+    const wider: StoreOptions = { ...OPTS, recentWindow: 6 };
+    for (const total of [6, 7, 8]) applySample(store, sample('pa', total), wider, 1);
+    expect(readRecent(store.grams['2:pa']!)).toEqual([3, 4, 5, 6, 7, 8]);
+  });
+
   test('a window of zero stores no samples but keeps the moments', () => {
     const store = createStore(0);
     applySample(store, sample('pa', 100), { ...OPTS, recentWindow: 0 }, 1);
